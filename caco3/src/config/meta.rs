@@ -58,6 +58,7 @@ impl From<Value> for MetaConfig {
     }
 }
 
+#[allow(dead_code)]
 pub trait MetaConfigGetter {
     fn as_bool(&self, path: &str) -> Option<bool>;
     fn as_f64(&self, path: &str) -> Option<f64>;

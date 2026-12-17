@@ -5,7 +5,6 @@ use std::sync::OnceLock;
 
 use time::{OffsetDateTime, UtcOffset};
 use tz::TimeZone;
-use tz::TzError;
 
 use crate::config::is_truthy;
 
@@ -49,11 +48,19 @@ fn local_utc_offset_impl(unix_timestamp: Option<i64>) -> UtcOffset {
     }
 }
 
-fn is_io_not_found(error: &TzError) -> bool {
-    matches!(error, TzError::IoError(err) if err.kind() == ErrorKind::NotFound)
+fn is_io_not_found(error: &tz::Error) -> bool {
+    match error {
+        tz::Error::Io(err)
+            if let Some(io_error) = err.downcast_ref::<std::io::Error>()
+                && io_error.kind() == ErrorKind::NotFound =>
+        {
+            true
+        }
+        _ => false,
+    }
 }
 
-fn get_unix_timezone() -> Result<TimeZone, TzError> {
+fn get_unix_timezone() -> Result<TimeZone, tz::Error> {
     if let Ok(tz_string) = std::env::var("TZ") {
         // We fallback if TZ is incorrect
         TimeZone::from_posix_tz(&tz_string).or_else(|_| TimeZone::local())
@@ -66,7 +73,7 @@ fn get_unix_timezone() -> Result<TimeZone, TzError> {
 fn get_unix_local_utc_offset(
     use_cache_timezone: bool,
     unix_timestamp: Option<i64>,
-) -> Result<UtcOffset, TzError> {
+) -> Result<UtcOffset, tz::Error> {
     static TIMEZONE: OnceLock<TimeZone> = OnceLock::new();
 
     let mut non_cached_timezone = None;

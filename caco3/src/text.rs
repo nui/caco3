@@ -9,7 +9,7 @@ pub fn indent(width: usize, ch: char, trim_end: bool, input: &str) -> String {
     let cap = input.len() + (ch.len_utf8() * width * input.lines().count());
     let mut linebuf = String::new();
     if input.is_empty() {
-        linebuf.extend(core::iter::repeat(ch).take(width));
+        linebuf.extend(std::iter::repeat_n(ch, width));
         if trim_end {
             linebuf.truncate(linebuf.trim_end().len());
         }
@@ -19,7 +19,7 @@ pub fn indent(width: usize, ch: char, trim_end: bool, input: &str) -> String {
         .lines()
         .fold(String::with_capacity(cap), |mut acc, line| {
             linebuf.clear();
-            linebuf.extend(core::iter::repeat(ch).take(width));
+            linebuf.extend(std::iter::repeat_n(ch, width));
             linebuf.push_str(line);
             if trim_end {
                 linebuf.truncate(linebuf.trim_end().len());

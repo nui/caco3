@@ -1,7 +1,7 @@
 use std::fmt;
 
 use serde::de::{Expected, Unexpected};
-use serde::{de, Deserializer};
+use serde::{Deserializer, de};
 
 use crate::config::{is_falsy, is_truthy};
 
@@ -65,7 +65,7 @@ pub fn bool_from_choice<'de, D: Deserializer<'de>>(de: D) -> Result<bool, D::Err
 #[cfg(test)]
 mod tests {
     use serde::Deserialize;
-    use serde_test::{assert_de_tokens, Token};
+    use serde_test::{Token, assert_de_tokens};
 
     use super::*;
 

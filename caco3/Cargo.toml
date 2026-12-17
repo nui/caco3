@@ -1,13 +1,13 @@
 [package]
 name = "caco3"
-version = "0.1.8"
-edition = "2021"
+version = "0.2.0"
+edition = "2024"
 publish = true
 description = "CaCO3 common lib"
 license = "MIT OR Apache-2.0"
 readme = "readme.package.md"
 exclude = ["README.md"]
-rust-version = "1.80.0"
+rust-version = "1.85.0"
 repository = "https://github.com/nui/caco3"
 authors = ["Narongwet Mongkonsatcha <narongwet.m@gmail.com>"]
 
@@ -21,9 +21,9 @@ local-offset = ["time/local-offset", "dep:tz-rs"]
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
 time = { version = "0.3", features = ["local-offset", "macros", "serde", "serde-well-known"] }
-toml = { version = "0.8" }
-tz-rs = { version = "0.6", optional = true }
+toml = { version = "1.2" }
+tz-rs = { version = "0.7", optional = true }
 
 [dev-dependencies]
 serde_test = "1.0.177"
-uuid = { version = "1.11.1", features = ["v4"] }
+uuid = { version = "1.26.1", features = ["v4"] }
