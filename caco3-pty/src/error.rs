@@ -15,6 +15,7 @@ pub enum SpawnError {
     DuplicateStdio(std::io::Error),
     CreateSession(std::io::Error),
     SetControllingTerminal(std::io::Error),
+    Resize(std::io::Error),
     Spawn(std::io::Error),
     WrapAsyncFd(std::io::Error),
 }
@@ -61,6 +62,7 @@ impl Display for SpawnError {
                 f,
                 "failed to set controlling terminal for new process group: {err}"
             ),
+            SpawnError::Resize(err) => write!(f, "failed to resize pty: {err}"),
             SpawnError::Spawn(err) => write!(f, "failed to spawn child process: {err}"),
             SpawnError::WrapAsyncFd(err) => write!(
                 f,

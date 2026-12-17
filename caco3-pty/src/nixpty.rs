@@ -3,16 +3,41 @@ use nix::pty::PtyMaster;
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::os::fd::AsFd;
+use std::os::unix::fs::OpenOptionsExt;
+use std::process::Stdio;
 use std::task::{ready, Poll};
 use tokio::io::unix::AsyncFd;
 use tokio::process::Child;
 
-use crate::sys::get_child_terminal_path;
-use crate::{sys, AllocateError, ResizeError, SpawnError};
+use super::sys::get_child_pty_path;
+use super::{sys, AllocateError, ResizeError, SpawnError};
 
 pub struct PtyPair {
     pty_master: PtyMaster,
     child_pty: File,
+}
+
+#[derive(Debug, Clone, Copy, Default, Eq, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct PtySize {
+    pub height: u16,
+    pub width: u16,
+}
+
+impl PtySize {
+    pub fn clamp_max_square(self, size: u16) -> Self {
+        let height = self.height.min(size);
+        let width = self.width.min(size);
+        Self { height, width }
+    }
+
+    pub fn rows(self) -> u16 {
+        self.height
+    }
+
+    pub fn cols(self) -> u16 {
+        self.width
+    }
 }
 
 impl PtyPair {
@@ -30,11 +55,16 @@ impl PtyPair {
             .map_err(io::Error::from)
             .map_err(AllocateError::Unlock)?;
         let child_pty_path =
-            get_child_terminal_path(&pty_master).map_err(AllocateError::GetChildName)?;
-        let child_pty = std::fs::OpenOptions::new()
+            get_child_pty_path(&pty_master).map_err(AllocateError::GetChildName)?;
+        // O_NOCTTY is required to prevent agent process attach to pty
+        // I don't think O_NONBLOCK is needed, we never read this file from master side
+        // It is converted into std::process::Stdio and used by slave side
+        let child_flags = OFlag::O_NOCTTY;
+        let child_pty = std::fs::File::options()
             .read(true)
             .write(true)
-            .open(child_pty_path)
+            .custom_flags(child_flags.bits())
+            .open(&child_pty_path)
             .map_err(AllocateError::OpenChild)?;
         Ok(Self {
             pty_master,
@@ -48,31 +78,44 @@ impl PtyPair {
     pub async fn spawn(
         self,
         mut command: tokio::process::Command,
+        stdin: bool,
+        pty_size: PtySize,
     ) -> Result<(PseudoTerminal, Child), SpawnError> {
         let Self {
             pty_master,
-            child_pty: child_tty_file,
+            child_pty,
         } = self;
-        let stdin = child_tty_file;
-        let stdout = stdin.try_clone().map_err(SpawnError::DuplicateStdio)?;
-        let stderr = stdin.try_clone().map_err(SpawnError::DuplicateStdio)?;
-        command.stdin(stdin);
-        command.stdout(stdout);
-        command.stderr(stderr);
+        if stdin {
+            let stdin = child_pty;
+            let stdout = stdin.try_clone().map_err(SpawnError::DuplicateStdio)?;
+            let stderr = stdin.try_clone().map_err(SpawnError::DuplicateStdio)?;
+            command.stdin(stdin);
+            command.stdout(stdout);
+            command.stderr(stderr);
+        } else {
+            let stdout = child_pty;
+            let stderr = stdout.try_clone().map_err(SpawnError::DuplicateStdio)?;
+            command.stdin(Stdio::null());
+            command.stdout(stdout);
+            command.stderr(stderr);
+        }
 
         unsafe {
             command.pre_exec(move || {
                 sys::create_process_group()
                     .map_err(SpawnError::CreateSession)
-                    .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
-                sys::set_controlling_terminal_to_stdin()
+                    .map_err(io::Error::other)?;
+                sys::set_controlling_terminal_to_stdout()
                     .map_err(SpawnError::SetControllingTerminal)
-                    .map_err(|e| io::Error::new(io::ErrorKind::Other, e))?;
+                    .map_err(io::Error::other)?;
                 Ok(())
             });
         };
-        let child = command.spawn().map_err(SpawnError::Spawn)?;
         let pty = PseudoTerminal::new(pty_master)?;
+        // resize before spawn so command get correct tty size from start
+        pty.resize(pty_size.clamp_max_square(2048))
+            .map_err(|err| SpawnError::Resize(err.0))?;
+        let child = command.spawn().map_err(SpawnError::Spawn)?;
         Ok((pty, child))
     }
 }
@@ -88,16 +131,19 @@ impl PseudoTerminal {
     }
 
     fn new(pty_master: PtyMaster) -> Result<Self, SpawnError> {
-        Ok(Self {
-            inner: AsyncFd::new(pty_master).map_err(SpawnError::WrapAsyncFd)?,
-        })
+        // SAFETY: PtyMaster returns valid fd
+        let fd_res = unsafe { AsyncFd::register(pty_master) };
+        let inner = fd_res
+            .map_err(|err| err.into_parts().1)
+            .map_err(SpawnError::WrapAsyncFd)?;
+        Ok(Self { inner })
     }
 
     /// Resize the pseudo-terminal.
     ///
     /// Should be called when the terminal emulator changes size.
-    pub fn resize(&self, width: u32, height: u32) -> Result<(), ResizeError> {
-        sys::resize_pty(self.inner.as_fd(), width, height).map_err(ResizeError)
+    pub fn resize(&self, pty_size: PtySize) -> Result<(), ResizeError> {
+        sys::resize_pty(self.inner.as_fd(), pty_size.height, pty_size.width).map_err(ResizeError)
     }
 }
 

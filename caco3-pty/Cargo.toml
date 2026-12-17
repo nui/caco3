@@ -1,7 +1,7 @@
 [package]
 name = "caco3-pty"
-version = "0.0.1"
-edition = "2021"
+version = "0.1.0"
+edition = "2024"
 publish = true
 description = "CaCO3 PTY"
 license = "MIT OR Apache-2.0"
@@ -10,5 +10,10 @@ authors = ["Narongwet Mongkonsatcha <narongwet.m@gmail.com>"]
 
 [dependencies]
 libc = "0.2"
-nix = { version = "0.29", features = ["term", "process"] }
-tokio = { version = "1.43", features = ["process", "net"] }
+nix = { version = "0.32", features = ["term", "process"] }
+tokio = { version = "1.54", features = ["process", "net"] }
+serde = { version = "1", features = ["derive"], optional = true}
+
+[features]
+default = []
+serde = ["dep:serde"]
