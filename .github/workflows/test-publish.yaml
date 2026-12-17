@@ -17,7 +17,7 @@ on:
 
 jobs:
   test-publish:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     name: Build
 
     # Add "id-token" with the intended permissions.
@@ -26,10 +26,10 @@ jobs:
       id-token: 'write'
 
     container:
-      image: rust:1.85-bookworm
+      image: rust:1.100-trixie
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Fix git on CI
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Test
@@ -39,4 +39,3 @@ jobs:
           API_TOKEN: ${{ secrets.CRATES_IO_API_TOKEN }}
           PACKAGE: ${{ inputs.package }}
         run: cargo publish --package "$PACKAGE" --token "$API_TOKEN"
-
