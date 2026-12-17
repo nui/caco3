@@ -1,13 +1,13 @@
 [package]
 name = "caco3-web"
-version = "0.6.1"
-edition = "2021"
+version = "0.7.0"
+edition = "2024"
 publish = true
 description = "CaCO3 Web"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nui/caco3"
 authors = ["Narongwet Mongkonsatcha <narongwet.m@gmail.com>"]
-rust-version = "1.80.0"
+rust-version = "1.85.0"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -21,8 +21,8 @@ http = "1"
 pin-project = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-strum = { version = "0.26", features = ["derive"] }
-thiserror = "1"
+strum = { version = "0.28", features = ["derive"] }
+thiserror = "2"
 tower = "0.5"
 tracing = "0.1"
 
