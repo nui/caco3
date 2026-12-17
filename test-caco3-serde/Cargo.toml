@@ -6,6 +6,6 @@ edition = "2024"
 [dependencies]
 caco3-serde = { path = "../caco3-serde", features = ["figment"] }
 figment = { version = "0.10.19", features = ["toml", "test"] }
-serde = { version = "1.0.219", features = ["derive"] }
-toml = { version = "0.8.20" }
-indoc = "2.0.6"
+indoc = "2.0.9"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = { version = "1.2.3" }

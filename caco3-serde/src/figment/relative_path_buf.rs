@@ -158,7 +158,7 @@ mod private {
                 file: RelativePathBuf::from(DEV_NULL),
             };
             let actual = toml::to_string_pretty(&source).expect("serializable");
-            println!("{}", &actual);
+            println!("{actual}");
         }
     }
 }

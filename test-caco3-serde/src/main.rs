@@ -1,3 +1,5 @@
+#![allow(clippy::result_large_err)]
+
 use figment::providers::{Format, Toml};
 use figment::{Figment, Jail};
 use serde::{Deserialize, Serialize};
