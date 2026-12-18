@@ -1,5 +1,5 @@
-use figment::providers::Serialized;
 use figment::Figment;
+use figment::providers::Serialized;
 use serde_json::Value;
 use thiserror::Error;
 

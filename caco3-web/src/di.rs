@@ -69,7 +69,7 @@ impl<T: ?Sized> Dep<T> {
                 return Err(IncompatibleVariant {
                     src: From::from(&src.0),
                     dst: From::from(&dst.0),
-                })
+                });
             }
         }
         Ok(())

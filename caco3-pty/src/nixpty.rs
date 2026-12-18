@@ -5,12 +5,12 @@ use std::io::{self, Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::OpenOptionsExt;
 use std::process::Stdio;
-use std::task::{ready, Poll};
+use std::task::{Poll, ready};
 use tokio::io::unix::AsyncFd;
 use tokio::process::Child;
 
 use super::sys::get_child_pty_path;
-use super::{sys, AllocateError, ResizeError, SpawnError};
+use super::{AllocateError, ResizeError, SpawnError, sys};
 
 pub struct PtyPair {
     pty_master: PtyMaster,
@@ -79,27 +79,19 @@ impl PtyPair {
         self,
         mut command: tokio::process::Command,
         stdin: bool,
-        pty_size: PtySize,
+        pty_size: Option<PtySize>,
     ) -> Result<(PseudoTerminal, Child), SpawnError> {
         let Self {
             pty_master,
             child_pty,
         } = self;
+        command.stdout(child_pty.try_clone().map_err(SpawnError::DuplicateStdio)?);
+        command.stderr(child_pty.try_clone().map_err(SpawnError::DuplicateStdio)?);
         if stdin {
-            let stdin = child_pty;
-            let stdout = stdin.try_clone().map_err(SpawnError::DuplicateStdio)?;
-            let stderr = stdin.try_clone().map_err(SpawnError::DuplicateStdio)?;
-            command.stdin(stdin);
-            command.stdout(stdout);
-            command.stderr(stderr);
+            command.stdin(child_pty);
         } else {
-            let stdout = child_pty;
-            let stderr = stdout.try_clone().map_err(SpawnError::DuplicateStdio)?;
             command.stdin(Stdio::null());
-            command.stdout(stdout);
-            command.stderr(stderr);
         }
-
         unsafe {
             command.pre_exec(move || {
                 sys::create_process_group()
@@ -112,9 +104,11 @@ impl PtyPair {
             });
         };
         let pty = PseudoTerminal::new(pty_master)?;
-        // resize before spawn so command get correct tty size from start
-        pty.resize(pty_size.clamp_max_square(2048))
-            .map_err(|err| SpawnError::Resize(err.0))?;
+        if let Some(pty_size) = pty_size {
+            // resize before spawn so command get correct tty size from start
+            pty.resize(pty_size)
+                .map_err(|err| SpawnError::Resize(err.0))?;
+        }
         let child = command.spawn().map_err(SpawnError::Spawn)?;
         Ok((pty, child))
     }
@@ -131,12 +125,11 @@ impl PseudoTerminal {
     }
 
     fn new(pty_master: PtyMaster) -> Result<Self, SpawnError> {
-        // SAFETY: PtyMaster returns valid fd
-        let fd_res = unsafe { AsyncFd::register(pty_master) };
-        let inner = fd_res
-            .map_err(|err| err.into_parts().1)
-            .map_err(SpawnError::WrapAsyncFd)?;
-        Ok(Self { inner })
+        // SAFETY: `PtyMaster`` keeps the underlying file descriptor open and unchanged while owned by `AsyncFd`.
+        match unsafe { AsyncFd::register(pty_master) } {
+            Ok(inner) => Ok(Self { inner }),
+            Err(err) => Err(SpawnError::WrapAsyncFd(err.into_parts().1)),
+        }
     }
 
     /// Resize the pseudo-terminal.
@@ -182,6 +175,7 @@ fn poll_read_impl(
                 return Poll::Ready(Ok(()));
             }
             Ok(Err(err)) => return Poll::Ready(Err(err)),
+            // Readiness was stale, we polls `AsyncFd` again.
             Err(_would_block) => continue,
         }
     }
@@ -196,6 +190,7 @@ impl tokio::io::AsyncWrite for PseudoTerminal {
         poll_write_impl(&self.inner, cx, buf)
     }
 
+    // Flushing on a tty master is no-op because it has no buffering to flush.
     fn poll_flush(
         self: std::pin::Pin<&mut Self>,
         _cx: &mut std::task::Context<'_>,
@@ -203,6 +198,7 @@ impl tokio::io::AsyncWrite for PseudoTerminal {
         Poll::Ready(Ok(()))
     }
 
+    // There is no half-close on a tty master.
     fn poll_shutdown(
         self: std::pin::Pin<&mut Self>,
         _cx: &mut std::task::Context<'_>,
@@ -220,6 +216,7 @@ impl tokio::io::AsyncWrite for &PseudoTerminal {
         poll_write_impl(&self.inner, cx, buf)
     }
 
+    // Flushing on a tty master is no-op because it has no buffering to flush.
     fn poll_flush(
         self: std::pin::Pin<&mut Self>,
         _cx: &mut std::task::Context<'_>,
@@ -227,6 +224,7 @@ impl tokio::io::AsyncWrite for &PseudoTerminal {
         Poll::Ready(Ok(()))
     }
 
+    // There is no half-close on a tty master.
     fn poll_shutdown(
         self: std::pin::Pin<&mut Self>,
         _cx: &mut std::task::Context<'_>,
@@ -244,6 +242,7 @@ fn poll_write_impl(
         let mut guard = ready!(fd.poll_write_ready(cx))?;
         match guard.try_io(|inner| inner.get_ref().write(buf)) {
             Ok(result) => return Poll::Ready(result),
+            // Readiness was stale, we polls `AsyncFd` again.
             Err(_would_block) => continue,
         }
     }
